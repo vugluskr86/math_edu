@@ -121,7 +121,9 @@ const puzzles={
  curry:{
   description:'Одни и те же четыре детали складываются в две «одинаковые» фигуры 13×5. Гипотенуза на самом деле ломаная: наверху излом выгнут наружу, внизу — внутрь. Разница ровно в одну клетку, и внизу она превращается в дырку.',startFact:'Те же 4 детали, площадь 32',endFact:'Появляется пустая клетка 1×1',file:'curry-missing-square.gif',
   draw(c,t){
-   const unit=43,top={x:80,y:170},bottom={x:80,y:760};
+   // The Curry pieces use the same unit and grid-aligned origins as the background.
+   // This keeps every integer-coordinate vertex exactly on a grid intersection.
+   const unit=U,top={x:46,y:184},bottom={x:46,y:736};
    const pieces=[
     {id:'1',color:'#ef4444',points:[[0,3],[8,3],[8,0]],start:{x:0,y:2},end:{x:5,y:0}},
     {id:'2',color:'#3b82f6',points:[[0,2],[5,2],[5,0]],start:{x:8,y:0},end:{x:0,y:3}},
