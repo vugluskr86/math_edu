@@ -20,6 +20,8 @@ button:disabled{opacity:.55;cursor:wait}.hidden{display:none!important}
 .range-row{display:grid;grid-template-columns:1fr auto;gap:12px;align-items:center;margin-top:16px}
 input[type=range]{width:100%}
 .checks{display:flex;flex-wrap:wrap;gap:18px;margin-top:14px;color:var(--muted);font-size:15px}
+.speed-row{display:flex;flex-wrap:wrap;gap:12px;align-items:center;margin-top:14px;color:var(--muted);font-size:15px}
+.speed-row input{width:96px;appearance:textfield;border:1px solid var(--border);background:#fff;color:var(--text);border-radius:10px;padding:10px 12px;font:inherit;font-weight:600}
 .status{margin-top:12px;color:var(--muted);min-height:1.3em}
 .note{margin-top:16px;padding:13px 15px;border-left:4px solid var(--accent);background:#fff7f7;border-radius:10px;color:#7f1d1d;font-size:15px;line-height:1.5}
 .title{margin:0 0 10px;font-size:27px}
@@ -37,11 +39,27 @@ input[type=range]{width:100%}
     <div class="selector">
       <label for="puzzle">Выберите задачу</label>
       <select id="puzzle">
-        <option value="disappearing">Загадочное исчезновение палочки</option>
-        <option value="square">Квадрат 8×8 → прямоугольник 13×5</option>
-        <option value="curry">Пропавший квадрат Карри</option>
-        <option value="matches">Спички: 5 квадратов → 4</option>
-        <option value="spider">Паук и муха: кратчайший путь по стенам</option>
+        <optgroup label="Геометрические и площадные парадоксы">
+          <option value="disappearing">Загадочное исчезновение палочки</option>
+          <option value="rug">Коврик: из 120×90 в квадрат 100×100</option>
+          <option value="square">Парадокс шахматной доски (Фибоначчи)</option>
+          <option value="spider">Паук и муха: кратчайший путь по стенам</option>
+          <option value="curry">Пропавший квадрат Карри</option>
+        </optgroup>
+        <optgroup label="Задачи со спичками">
+          <option value="matches">Спички: 5 квадратов → 4</option>
+          <option value="matchEquation">Спички: 6 + 4 = 4</option>
+          <option value="matchEquationAlt">Спички: 9 + 3 = 5</option>
+          <option value="matchHouse">Спички: перевернуть домик</option>
+          <option value="matchArrow">Спички: развернуть стрелку</option>
+          <option value="matchRoman">Спички: X + I = X</option>
+        </optgroup>
+        <optgroup label="Перестановки и рекурсия">
+          <option value="hanoi">Ханойская башня</option>
+        </optgroup>
+        <optgroup label="Шахматные задачи">
+          <option value="knightsBoard">Шахматная доска: 4 коня</option>
+        </optgroup>
       </select>
     </div>
     <div class="facts">
@@ -55,10 +73,15 @@ input[type=range]{width:100%}
       <button id="makeGif">Создать GIF</button>
       <a id="downloadGif" class="button hidden">Скачать GIF</a>
     </div>
+    <div class="speed-row">
+      <label for="duration">Время анимации, с</label>
+      <input id="duration" type="number" min="1" max="60" step="0.1" value="5.6">
+    </div>
     <div class="range-row"><input id="range" type="range" min="0" max="1000" value="0"><output id="pct">0%</output></div>
     <div class="checks">
       <label><input id="grid" type="checkbox" checked> Фон в клетку</label>
       <label><input id="labels" type="checkbox" checked> Пояснения</label>
+      <label><input id="sizes" type="checkbox" checked> Размеры</label>
       <label><input id="gap" type="checkbox" checked> Подсветка ответа</label>
     </div>
     <div id="status" class="status"></div>
@@ -73,12 +96,13 @@ async function loadGifenc(){
 }
 const canvas=document.querySelector('#scene'),ctx=canvas.getContext('2d',{alpha:false});
 const puzzleSelect=document.querySelector('#puzzle'),description=document.querySelector('#description'),startFact=document.querySelector('#startFact'),endFact=document.querySelector('#endFact');
-const play=document.querySelector('#play'),reset=document.querySelector('#reset'),makeGif=document.querySelector('#makeGif'),downloadGif=document.querySelector('#downloadGif'),range=document.querySelector('#range'),pct=document.querySelector('#pct'),grid=document.querySelector('#grid'),labels=document.querySelector('#labels'),gap=document.querySelector('#gap'),status=document.querySelector('#status');
+const play=document.querySelector('#play'),reset=document.querySelector('#reset'),makeGif=document.querySelector('#makeGif'),downloadGif=document.querySelector('#downloadGif'),durationInput=document.querySelector('#duration'),range=document.querySelector('#range'),pct=document.querySelector('#pct'),grid=document.querySelector('#grid'),labels=document.querySelector('#labels'),sizes=document.querySelector('#sizes'),gap=document.querySelector('#gap'),status=document.querySelector('#status');
 
 /* Кадр 720×1280, шаг сетки 46, поля 46 — все фигуры выравниваются по этой сетке. */
 const W=720,H=1280,U=46,M=46;
-let p=0,playing=false,raf=0,t0=0,p0=0,gifUrl=null;
+let p=0,playing=false,raf=0,t0=0,p0=0,p1=1,gifUrl=null,knightsPhase=0,currentDurationMs=5600;
 const clamp=(v,a,b)=>Math.max(a,Math.min(b,v)),lerp=(a,b,t)=>a+(b-a)*t,ease=t=>t<.5?4*t*t*t:1-Math.pow(-2*t+2,3)/2;
+function getDurationMs(){return Math.max(1000,Math.min(60000,Math.round((+durationInput.value||5.6)*1000)))}
 function rot([x,y],d){const a=d*Math.PI/180,c=Math.cos(a),s=Math.sin(a);return[x*c-y*s,x*s+y*c]}
 function poly(c,pts){c.beginPath();pts.forEach(([x,y],i)=>i?c.lineTo(x,y):c.moveTo(x,y));c.closePath()}
 
@@ -87,8 +111,9 @@ let overlay=[];
 function later(fn){overlay.push(fn)}
 function flushOverlay(){let guard=0;while(overlay.length&&guard++<8){const q=overlay;overlay=[];for(const fn of q)fn()}}
 
-/* Переключатель «Пояснения»: разом гасит размеры, подписи и текстовые блоки. */
+/* Независимые переключатели пояснений и размерных линий. */
 const notes=()=>labels.checked;
+const showSizes=()=>sizes.checked;
 function setFont(c,z,w){c.font=`${w} ${z}px system-ui,-apple-system,Segoe UI,Roboto,sans-serif`}
 /* Текст всегда остаётся внутри полей кадра: при нехватке места уменьшается и подрезается по x. */
 function text(c,s,x,y,z=20,w=600,color='#111827',maxW=W-2*M){
@@ -107,6 +132,7 @@ function paragraph(c,s,x,y,{maxW=W-2*M,z=20,weight=650,color='#4b5563',lh=0}={})
  lines.forEach((ln,i)=>text(c,ln,x,y+i*step,z,weight,color,maxW));
  return y+lines.length*step;
 }
+function noteParagraph(c,s,x,y,opt={}){if(!notes())return y;return paragraph(c,s,x,y,opt)}
 function drawBackgroundGrid(c,w,h){c.save();c.fillStyle='#fff';c.fillRect(0,0,w,h);
  if(grid.checked){c.strokeStyle='#dde3ec';c.lineWidth=1;
   for(let x=0;x<=w;x+=U){c.beginPath();c.moveTo(x,0);c.lineTo(x,h);c.stroke()}
@@ -126,21 +152,38 @@ function dimLabel(c,x,y,s,size=18,alpha=1){
   c.fillStyle='#fff';c.fill();c.strokeStyle='rgba(107,114,128,.45)';c.lineWidth=1;c.stroke();
   c.fillStyle='#374151';c.textAlign='center';c.textBaseline='middle';c.fillText(s,cx,cy+.5);c.restore()});
 }
+function sizeLabel(c,x,y,s,size=18,alpha=1){
+ if(!showSizes())return;
+ later(()=>{c.save();setFont(c,size,700);
+  const w=c.measureText(s).width+15,h=size+11;
+  const cx=clamp(x,w/2+6,W-w/2-6),cy=clamp(y,h/2+6,H-h/2-6);
+  c.globalAlpha=alpha;c.beginPath();c.roundRect(cx-w/2,cy-h/2,w,h,6);
+  c.fillStyle='#fff';c.fill();c.strokeStyle='rgba(107,114,128,.45)';c.lineWidth=1;c.stroke();
+  c.fillStyle='#374151';c.textAlign='center';c.textBaseline='middle';c.fillText(s,cx,cy+.5);c.restore()});
+}
 function dimArrow(c,x,y,fx,fy){const a=Math.atan2(y-fy,x-fx),s=8;
  c.beginPath();c.moveTo(x,y);c.lineTo(x-s*Math.cos(a-.42),y-s*Math.sin(a-.42));c.lineTo(x-s*Math.cos(a+.42),y-s*Math.sin(a+.42));c.closePath();c.fillStyle='#6b7280';c.fill()}
 function dimension(c,x1,y1,x2,y2,label,off,size=18,alpha=1){
- if(!notes())return;
+ if(!showSizes()||alpha<=0)return;
  const dx=x2-x1,dy=y2-y1,len=Math.hypot(dx,dy);if(!len)return;
- const nx=-dy/len,ny=dx/len,ax=x1+nx*off,ay=y1+ny*off,bx=x2+nx*off,by=y2+ny*off;
+ const nx=-dy/len,ny=dx/len;
+ let outside=Number.isFinite(off)?off:0;
+ if(Math.abs(outside)<.01){
+  const mx=(x1+x2)/2,my=(y1+y2)/2,d=30;
+  const plus=(mx+nx*d-W/2)**2+(my+ny*d-H/2)**2;
+  const minus=(mx-nx*d-W/2)**2+(my-ny*d-H/2)**2;
+  outside=plus>=minus?d:-d;
+ }
+ const ax=x1+nx*outside,ay=y1+ny*outside,bx=x2+nx*outside,by=y2+ny*outside;
  later(()=>{c.save();c.globalAlpha=alpha;
-  if(off){c.strokeStyle='#9ca3af';c.lineWidth=1.2;
-   c.beginPath();c.moveTo(x1+nx*off*.16,y1+ny*off*.16);c.lineTo(ax+nx*7*Math.sign(off),ay+ny*7*Math.sign(off));c.stroke();
-   c.beginPath();c.moveTo(x2+nx*off*.16,y2+ny*off*.16);c.lineTo(bx+nx*7*Math.sign(off),by+ny*7*Math.sign(off));c.stroke()}
+  c.strokeStyle='#9ca3af';c.lineWidth=1.2;
+  c.beginPath();c.moveTo(x1+nx*outside*.16,y1+ny*outside*.16);c.lineTo(ax+nx*7*Math.sign(outside),ay+ny*7*Math.sign(outside));c.stroke();
+  c.beginPath();c.moveTo(x2+nx*outside*.16,y2+ny*outside*.16);c.lineTo(bx+nx*7*Math.sign(outside),by+ny*7*Math.sign(outside));c.stroke();
   c.strokeStyle='#6b7280';c.lineWidth=1.6;c.beginPath();c.moveTo(ax,ay);c.lineTo(bx,by);c.stroke();
   dimArrow(c,ax,ay,bx,by);dimArrow(c,bx,by,ax,ay);c.restore()});
- dimLabel(c,(ax+bx)/2,(ay+by)/2,label,size,alpha);
+ sizeLabel(c,(ax+bx)/2,(ay+by)/2,label,size,alpha);
 }
-function panel(c,x,y,w,h,alpha=1){c.save();c.globalAlpha=alpha;c.beginPath();c.roundRect(x,y,w,h,16);
+function panel(c,x,y,w,h,alpha=1){if(!notes())return;c.save();c.globalAlpha=alpha;c.beginPath();c.roundRect(x,y,w,h,16);
  c.fillStyle='rgba(255,255,255,.96)';c.fill();c.strokeStyle='#cbd5e1';c.lineWidth=1.6;c.stroke();c.restore()}
 
 function piecePoints(piece,T,unit){return piece.points.map(pt=>{const q=rot(pt,T.a);return[T.x+q[0]*unit,T.y+q[1]*unit]})}
@@ -255,31 +298,33 @@ const puzzles={
    if(countA>0){
     dimension(c,X0+wRect-23,aniTop-grow,X0+wRect-23,aniBot,'13/12',0,17,countA);
     dimension(c,first,aniTop-grow,first,aniTop,'+1/12',-28,16,countA);
-    text(c,'13 → 12: одна палочка «исчезла»',360,624,25,800,'#b91c1c');
+    if(notes())text(c,'13 → 12: одна палочка «исчезла»',360,624,25,800,'#b91c1c');
    }
-   const steps=['1. Прямоугольник, в нём 13 одинаковых палочек.','2. Разрез MN: через верх первой палочки и низ последней.','3. Половины сдвигаются вдоль разреза — палочек 12.'];
-   panel(c,62,680,596,244);
-   steps.forEach((s,i)=>{
-    const active=i===stepIdx,y=720+i*76;
-    c.save();c.globalAlpha=active?1:.4;
-    if(active){c.beginPath();c.roundRect(78,y-30,564,60,12);c.fillStyle='rgba(220,38,38,.07)';c.fill()}
-    paragraph(c,s,360,y-12,{z:19,weight:active?800:650,color:active?'#7f1d1d':'#475569',maxW:540,lh:28});
-    c.restore();
-   });
-   if(noteA>0){
-    panel(c,62,960,596,232,noteA);
-    c.save();c.globalAlpha=noteA;
-    let y=paragraph(c,'MN отсекает от каждой следующей палочки на 1/12 больше её длины.',360,1002,{z:19,weight:800,color:'#334155',maxW:548,lh:30});
-    y=paragraph(c,'При сдвиге отсечённый кусочек приставляется к нижней части соседней палочки слева.',360,y+8,{z:18,color:'#475569',maxW:548,lh:29});
-    paragraph(c,'Все 12 палочек стали длиннее на 1/12 — на глаз это незаметно.',360,y+8,{z:18,weight:700,color:'#7f1d1d',maxW:548,lh:29});
-    c.restore();
+   if(notes()){
+    const steps=['1. Прямоугольник, в нём 13 одинаковых палочек.','2. Разрез MN: через верх первой палочки и низ последней.','3. Половины сдвигаются вдоль разреза — палочек 12.'];
+    panel(c,62,680,596,244);
+    steps.forEach((s,i)=>{
+     const active=i===stepIdx,y=720+i*76;
+     c.save();c.globalAlpha=active?1:.4;
+     if(active){c.beginPath();c.roundRect(78,y-30,564,60,12);c.fillStyle='rgba(220,38,38,.07)';c.fill()}
+     paragraph(c,s,360,y-12,{z:19,weight:active?800:650,color:active?'#7f1d1d':'#475569',maxW:540,lh:28});
+     c.restore();
+    });
+    if(noteA>0){
+     panel(c,62,960,596,232,noteA);
+     c.save();c.globalAlpha=noteA;
+     let y=paragraph(c,'MN отсекает от каждой следующей палочки на 1/12 больше её длины.',360,1002,{z:19,weight:800,color:'#334155',maxW:548,lh:30});
+     y=paragraph(c,'При сдвиге отсечённый кусочек приставляется к нижней части соседней палочки слева.',360,y+8,{z:18,color:'#475569',maxW:548,lh:29});
+     paragraph(c,'Все 12 палочки стали длиннее на 1/12 — на глаз это незаметно.',360,y+8,{z:18,weight:700,color:'#7f1d1d',maxW:548,lh:29});
+     c.restore();
+    }
    }
   }
  },
 
  /* ================= КВАДРАТ 8×8 → 13×5 ================= */
  square:{
-  description:'Четыре детали полностью замощают квадрат 8×8. После перестановки они почти заполняют прямоугольник 13×5, но внутри остаётся щель площадью 1.',
+  description:'Возьмите шахматную доску 8×8 и разрежьте её на 4 части. Те же части можно переложить в прямоугольник 5×13, который кажется площадью 65. Лишняя клетка возникает из-за крошечного диагонального зазора между деталями.',
   startFact:'8×8 = 64',endFact:'13×5 = 65',file:'paradox-8x8-13x5.gif',
   draw(c,t){
    const S={x:184,y:230},R={x:92,y:828};
@@ -288,9 +333,9 @@ const puzzles={
     {id:'B',color:'#3b82f6',points:[[0,0],[5,0],[5,5],[2,5]],start:{x:3,y:0,a:0},end:{x:13,y:0,a:90}},
     {id:'C',color:'#22c55e',points:[[0,0],[8,0],[0,3]],start:{x:0,y:5,a:0},end:{x:5,y:0,a:0}},
     {id:'D',color:'#f59e0b',points:[[0,0],[8,-3],[8,0]],start:{x:0,y:8,a:0},end:{x:0,y:5,a:0}}];
-   text(c,'Квадрат 8×8 → прямоугольник 13×5',360,64,30,800);
-   paragraph(c,'Те же четыре детали, а площадь выросла на клетку.',360,112,{z:18});
-   text(c,'Квадрат: 8 × 8 = 64',360,190,24,800,'#334155');
+   text(c,'Парадокс шахматной доски (Фибоначчи)',360,64,30,800);
+   paragraph(c,'Те же 4 детали из доски 8×8 складываются в прямоугольник 5×13. «Лишняя» клетка появляется из-за незаметного диагонального зазора.',360,112,{z:18,maxW:620,lh:27});
+   text(c,'Шахматная доска: 8 × 8 = 64',360,190,24,800,'#334155');
    text(c,'Прямоугольник: 13 × 5 = 65',360,770,24,800,'#334155');
    outline(c,S,8,8);outline(c,R,13,5);
    dimension(c,S.x,S.y+8*U,S.x+8*U,S.y+8*U,'8',30);
@@ -307,7 +352,144 @@ const puzzles={
      if(notes()){c.strokeStyle='#dc2626';c.lineWidth=2;c.lineCap='round';
       c.beginPath();c.moveTo(R.x+2*U,R.y+4.2*U);c.lineTo(R.x+2.4*U,R.y+6.1*U);c.stroke()}
      c.restore();
-     if(notes())text(c,'щель площадью 1',360,R.y+6.9*U,23,800,'#dc2626');}}
+     if(notes())text(c,'зазор площадью 1 клетка',360,R.y+6.9*U,23,800,'#dc2626');}}
+  }
+ },
+
+ /* ================= КОВРИК 120×90 → 100×100 ================= */
+ rug:{
+  description:'Прямоугольный коврик 120×90 см потерял два противоположных угла 20×40 см. Оставшуюся фигуру разрезают точной гребенчатой линией на две равные части. Верхнюю зубчатую часть сдвигают на один зуб — на 20 см вправо и 10 см вверх — и получают квадрат 100×100 см.',
+  startFact:'120×90, срезаны два угла 20×40',
+  endFact:'квадрат 100×100, площадь та же',
+  file:'rug-120x90-to-100x100.gif',
+  draw(c,t){
+   const O={x:2*U,y:7*U},rug='#f2dfbd';
+   const rect=[[0,0],[12,0],[12,9],[0,9]];
+   const cutTR=[[10,0],[12,0],[12,4]];
+   const cutBL=[[0,5],[0,9],[2,9]];
+   const hex=[[0,0],[10,0],[12,4],[12,9],[2,9],[0,5]];
+
+   // Точный разрез из оригинального решения: вертикальный участок 5 клеток,
+   // затем повторяющиеся наклонные зубья 2×4.
+   const seam=[[10,0],[10,5],[8,1],[8,6],[6,2],[6,7],[4,3],[4,8],[2,4],[2,9]];
+
+   // Неподвижная нижняя часть B и подвижная верхняя гребенчатая часть A.
+   // A + (+2,-1) вместе с B точно образует квадрат 10×10.
+   const pieceB=[[10,0],[12,4],[12,9],[2,9],[2,4],[4,8],[4,3],[6,7],[6,2],[8,6],[8,1],[10,5]];
+   const pieceA=[[0,0],[10,0],[10,5],[8,1],[8,6],[6,2],[6,7],[4,3],[4,8],[2,4],[2,9],[0,5]];
+   const finalSeam=[[2,4],[4,8],[4,3],[6,7],[6,2],[8,6],[8,1],[10,5],[10,0],[12,4]];
+
+   const cutA=clamp((t-.10)/.13,0,1);
+   const removeA=ease(clamp((t-.23)/.14,0,1));
+   const revealPieces=clamp((t-.32)/.12,0,1);
+   const seamA=clamp((t-.42)/.13,0,1);
+   const splitA=ease(clamp((t-.55)/.09,0,1));
+   const moveA=ease(clamp((t-.66)/.20,0,1));
+   const finalA=clamp((t-.86)/.12,0,1);
+   const step=t<.23?0:t<.37?1:t<.55?2:t<.66?3:t<.86?4:5;
+
+   const px=([x,y],dx=0,dy=0,raise=0)=>[O.x+x*U+dx,O.y+y*U+dy-raise];
+   const points=(arr,dx=0,dy=0,raise=0)=>arr.map(p=>px(p,dx,dy,raise));
+
+   function fillShape(arr,{fill=rug,stroke='#111827',lineWidth=3,alpha=1,shadow=0}={}){
+    c.save();c.globalAlpha=alpha;
+    if(shadow){c.shadowColor='rgba(0,0,0,.25)';c.shadowBlur=12+shadow*12;c.shadowOffsetX=4;c.shadowOffsetY=8}
+    poly(c,arr);c.fillStyle=fill;c.fill();c.shadowColor='transparent';c.strokeStyle=stroke;c.lineWidth=lineWidth;c.lineJoin='round';c.stroke();c.restore();
+   }
+   function hatch(arr,alpha=1){
+    c.save();c.globalAlpha=alpha;poly(c,arr);c.clip();c.strokeStyle='rgba(17,24,39,.48)';c.lineWidth=2;
+    const xs=arr.map(p=>p[0]),ys=arr.map(p=>p[1]),minX=Math.min(...xs)-80,maxX=Math.max(...xs)+80,minY=Math.min(...ys)-80,maxY=Math.max(...ys)+80;
+    for(let x=minX-300;x<maxX+300;x+=12){c.beginPath();c.moveTo(x,minY);c.lineTo(x+(maxY-minY),maxY);c.stroke()}
+    c.restore();
+   }
+   function drawPath(arr,alpha=1,dx=0,dy=0,raise=0,color='#dc2626',width=4){
+    c.save();c.globalAlpha=alpha;c.strokeStyle=color;c.lineWidth=width;c.lineJoin='round';c.lineCap='round';c.beginPath();
+    arr.forEach((p,i)=>{const [x,y]=px(p,dx,dy,raise);i?c.lineTo(x,y):c.moveTo(x,y)});c.stroke();c.restore();
+   }
+
+   text(c,'Коврик: из 120×90 в квадрат 100×100',360,64,30,800);
+   paragraph(c,'Два противоположных угла по 20×40 см срезаны. Зубчатую часть вынимают и сдвигают на один зуб без поворота.',360,112,{z:18,maxW:620,lh:27});
+   if(notes())text(c,step<5?'Исходная форма коврика':'Получившийся квадрат',360,196,23,800,step<5?'#334155':'#7f1d1d');
+
+   // 1. Исходный прямоугольник и повреждённые углы.
+   if(removeA<1){
+    fillShape(points(rect),{fill:rug,alpha:1-removeA*.15});
+    const tr=points(cutTR,removeA*.72*U,-removeA*.48*U);
+    const bl=points(cutBL,-removeA*.72*U,removeA*.48*U);
+    fillShape(tr,{fill:'#e5e7eb',stroke:'#6b7280',lineWidth:2.4,alpha:1-removeA*.12});
+    fillShape(bl,{fill:'#e5e7eb',stroke:'#6b7280',lineWidth:2.4,alpha:1-removeA*.12});
+    hatch(tr,1-removeA*.1);hatch(bl,1-removeA*.1);
+    if(cutA>0){
+     drawPath([[10,0],[12,4]],cutA,0,0,0,'#dc2626',4);
+     drawPath([[0,5],[2,9]],cutA,0,0,0,'#dc2626',4);
+    }
+   }
+
+   // 2–5. Точный разрез и перестановка двух частей.
+   if(revealPieces>0){
+    const separationX=.34*U*splitA*(1-moveA);
+    const separationY=-.20*U*splitA*(1-moveA);
+    const targetX=2*U,targetY=-1*U;
+    const aDx=lerp(separationX,targetX,moveA);
+    const aDy=lerp(separationY,targetY,moveA);
+    const lift=Math.sin(Math.PI*moveA)*.72*U;
+
+    fillShape(points(pieceB),{fill:'rgba(59,130,246,.28)',stroke:'#1d4ed8',lineWidth:2.6,alpha:revealPieces});
+    fillShape(points(pieceA,aDx,aDy,lift),{fill:'rgba(245,158,11,.30)',stroke:'#b45309',lineWidth:2.6,alpha:revealPieces,shadow:Math.sin(Math.PI*moveA)});
+
+    if(seamA>0&&moveA<.03)drawPath(seam,seamA,0,0,0,'#dc2626',4.5);
+    if(moveA>0&&moveA<.98){
+     // Контур зубчатого края движется вместе с частью A.
+     drawPath(seam,Math.max(.45,1-moveA*.3),aDx,aDy,lift,'#dc2626',4);
+    }
+    if(finalA>0)drawPath(finalSeam,finalA,0,0,0,'#dc2626',3.5);
+
+    if(notes()&&splitA>0){
+     dimLabel(c,O.x+8.5*U,O.y+6.2*U,'B',18);
+     dimLabel(c,O.x+3.8*U+aDx,O.y+3.8*U+aDy-lift,'A',18);
+    }
+   }else if(removeA>=1){
+    fillShape(points(hex),{fill:rug});
+   }
+
+   // Исходные размеры полностью исчезают до перестановки; новые появляются только у квадрата.
+   const oldDimsA=1-clamp((t-.30)/.16,0,1);
+   const newDimsA=clamp((t-.86)/.12,0,1);
+   dimension(c,O.x,O.y+9*U,O.x+12*U,O.y+9*U,'120',34,17,oldDimsA);
+   dimension(c,O.x,O.y,O.x,O.y+9*U,'90',34,17,oldDimsA);
+   dimension(c,O.x+10*U,O.y,O.x+12*U,O.y,'20',-28,16,oldDimsA);
+   dimension(c,O.x+12*U,O.y,O.x+12*U,O.y+4*U,'40',-28,16,oldDimsA);
+
+   dimension(c,O.x+2*U,O.y+9*U,O.x+12*U,O.y+9*U,'100',32,17,newDimsA);
+   dimension(c,O.x+2*U,O.y+9*U,O.x+2*U,O.y-U,'100',-34,17,newDimsA);
+
+   // Направление сдвига остаётся пояснением, а не размерной линией.
+   if(notes()&&moveA>.05&&moveA<.96){
+    const ax=O.x+3.2*U,ay=O.y+4.4*U,bx=ax+2*U,by=ay-U;
+    later(()=>{c.save();c.globalAlpha=Math.sin(Math.PI*moveA);c.strokeStyle='#7f1d1d';c.lineWidth=3;c.lineCap='round';c.beginPath();c.moveTo(ax,ay);c.lineTo(bx,by);c.stroke();dimArrow(c,bx,by,ax,ay);c.restore()});
+    dimLabel(c,(ax+bx)/2,(ay+by)/2-24,'20 вправо, 10 вверх',15,Math.sin(Math.PI*moveA));
+   }
+
+   if(finalA>0){
+    c.save();c.globalAlpha=finalA;c.strokeStyle='#7f1d1d';c.lineWidth=3.5;c.strokeRect(O.x+2*U,O.y-U,10*U,10*U);c.restore();
+   }
+
+   if(notes()){
+    const steps=[
+     '1. Показан коврик 120×90 с повреждёнными углами 20×40.',
+     '2. Два треугольных угла отрезаются.',
+     '3. Проводится точный гребенчатый разрез.',
+     '4. Верхняя зубчатая часть A вынимается из части B.',
+     '5. Часть A сдвигается на один зуб: 20 вправо и 10 вверх.',
+     '6. Обе части образуют квадрат 100×100.'
+    ];
+    panel(c,62,1024,596,206);
+    steps.forEach((s,i)=>{const active=i===step,yy=1050+i*29;c.save();c.globalAlpha=active?1:.38;if(active){c.beginPath();c.roundRect(78,yy-14,564,25,8);c.fillStyle='rgba(220,38,38,.07)';c.fill()}paragraph(c,s,360,yy,{z:14,weight:active?800:650,color:active?'#7f1d1d':'#475569',maxW:540,lh:18});c.restore()});
+    if(finalA>0){
+     text(c,'Площадь до перестановки: 10 000 см²',360,968,18,700,'#334155');
+     text(c,'Площадь квадрата: 100 × 100 = 10 000 см²',360,996,18,800,'#7f1d1d');
+    }
+   }
   }
  },
 
@@ -344,7 +526,7 @@ const puzzles={
     dimension(c,o.x+13*unit,o.y,o.x+13*unit,o.y+ky*unit,String(ky),-28,17);
     dimension(c,o.x+13*unit,o.y+ky*unit,o.x+13*unit,o.y+5*unit,String(5-ky),-28,17);
    });
-   paragraph(c,'Наклоны 3:8 и 2:5 почти равны, поэтому подмена незаметна.',360,1200,{z:18,weight:700,color:'#475569'});
+   if(notes())paragraph(c,'Наклоны 3:8 и 2:5 почти равны, поэтому подмена незаметна.',360,1200,{z:18,weight:700,color:'#475569'});
    pieces.forEach(piece=>drawGhost(c,piece,{x:top.x+piece.start.x*unit,y:top.y+piece.start.y*unit,a:0},unit));
    const m=ease(clamp(t/.86,0,1));
    pieces.forEach((piece,i)=>{
@@ -427,10 +609,439 @@ const puzzles={
      c.save();c.globalAlpha=1-m;c.beginPath();c.arc(cx,cy,19,0,Math.PI*2);c.fillStyle='rgba(255,255,255,.92)';c.fill();
      text(c,String(i+1),cx,cy+1,19,800,'#111827',60);c.restore()})
    }
-   if(shown>0){c.save();c.globalAlpha=shown;text(c,'3 малых + 1 большой = 4',360,940,26,800,'#dc2626');c.restore()}
+   if(shown>0&&notes()){c.save();c.globalAlpha=shown;text(c,'3 малых + 1 большой = 4',360,940,26,800,'#dc2626');c.restore()}
   }
  },
 
+ /* ================= СПИЧКИ: 6 + 4 = 4 ================= */
+ matchEquation:{
+  description:'Переложите одну спичку, чтобы неверное равенство 6 + 4 = 4 стало верным. Вертикальная спичка из знака «плюс» превращает шестёрку в восьмёрку, а плюс — в минус.',
+  startFact:'6 + 4 = 4 — неверно',
+  endFact:'8 − 4 = 4 — верно',
+  file:'matches-equation-six-plus-four.gif',
+  draw(c,t){
+   const seg=70,oy=350;
+   const digitSeg={a:[[0,0],[1,0]],b:[[1,0],[1,1]],c:[[1,1],[1,2]],d:[[0,2],[1,2]],e:[[0,1],[0,2]],f:[[0,0],[0,1]],g:[[0,1],[1,1]]};
+   const digits={4:['f','g','b','c'],6:['a','f','g','e','d','c']};
+   const headSide=([[x1,y1],[x2,y2]])=>((Math.round(x1+y1+x2+y2))%2?'start':'end');
+   const at=(base,p)=>[base.x+p[0]*seg,base.y+p[1]*seg];
+   const edge=(base,name)=>digitSeg[name].map(p=>at(base,p));
+   const drawEdge=(e,opt={})=>matchstick(c,e[0][0],e[0][1],e[1][0],e[1][1],{head:headSide(e),...opt});
+   const bases={six:{x:58,y:oy},plus:{x:218,y:oy+seg},four1:{x:304,y:oy},eq:{x:460,y:oy+seg},four2:{x:548,y:oy}};
+
+   text(c,'Исправьте равенство',360,64,31,800);
+   paragraph(c,'Переложите одну спичку, чтобы запись стала верной.',360,112,{z:19});
+   text(c,t<.78?'6 + 4 = 4':'8 − 4 = 4',360,220,27,800,t<.78?'#334155':'#b91c1c');
+
+   digits[6].forEach(s=>drawEdge(edge(bases.six,s)));
+   digits[4].forEach(s=>drawEdge(edge(bases.four1,s)));
+   digits[4].forEach(s=>drawEdge(edge(bases.four2,s)));
+   const plusH=[[bases.plus.x-seg*.48,bases.plus.y],[bases.plus.x+seg*.48,bases.plus.y]];
+   const plusV=[[bases.plus.x,bases.plus.y-seg*.48],[bases.plus.x,bases.plus.y+seg*.48]];
+   const eq1=[[bases.eq.x-seg*.48,bases.eq.y-seg*.28],[bases.eq.x+seg*.48,bases.eq.y-seg*.28]];
+   const eq2=[[bases.eq.x-seg*.48,bases.eq.y+seg*.28],[bases.eq.x+seg*.48,bases.eq.y+seg*.28]];
+   drawEdge(plusH);drawEdge(eq1);drawEdge(eq2);
+
+   const target=edge(bases.six,'b');
+   const m=ease(clamp((t-.24)/.48,0,1)),lift=Math.sin(Math.PI*m);
+   c.save();c.globalAlpha=.3;c.setLineDash([8,7]);c.strokeStyle='#9ca3af';c.lineWidth=3;
+   c.beginPath();c.moveTo(plusV[0][0],plusV[0][1]);c.lineTo(plusV[1][0],plusV[1][1]);c.stroke();c.restore();
+   matchstick(c,
+    lerp(plusV[0][0],target[0][0],m),lerp(plusV[0][1],target[0][1],m)-lift*70,
+    lerp(plusV[1][0],target[1][0],m),lerp(plusV[1][1],target[1][1],m)-lift*70,
+    {head:'end',accent:true,lift});
+   if(notes()&&m<1)dimLabel(c,bases.plus.x+34,bases.plus.y,'переложить',16,1-m);
+
+   const solved=clamp((t-.76)/.16,0,1);
+
+   if(notes()){
+    const steps=['1. Берём вертикальную спичку из знака «плюс».','2. Ставим её в правую верхнюю часть цифры 6.','3. Получаем верное равенство: 8 − 4 = 4.'];
+    panel(c,62,690,596,244);
+    const active=t<.24?0:t<.76?1:2;
+    steps.forEach((s,i)=>{const yy=730+i*76;c.save();c.globalAlpha=i===active?1:.4;
+     if(i===active){c.beginPath();c.roundRect(78,yy-30,564,60,12);c.fillStyle='rgba(220,38,38,.07)';c.fill()}
+     paragraph(c,s,360,yy-12,{z:19,weight:i===active?800:650,color:i===active?'#7f1d1d':'#475569',maxW:540,lh:28});c.restore()});
+   }
+   if(solved>0&&notes())text(c,'Одна спичка одновременно изменила цифру и знак действия.',360,1020,20,750,'#334155');
+  }
+ },
+
+ /* ================= СПИЧКИ: ПЕРЕВЕРНУТЬ ДОМИК ================= */
+ matchHouse:{
+  description:'Переложите две спички так, чтобы домик оказался перевёрнутым. Квадрат остаётся на месте, а две наклонные спички крыши перемещаются вниз.',
+  startFact:'Крыша находится сверху',
+  endFact:'Крыша находится снизу',
+  file:'matches-turn-house.gif',
+  draw(c,t){
+   const side=3*U,cx=360,topY=390,left=cx-side/2,right=cx+side/2,bottom=topY+side;
+   const apexTop=[cx,topY-side*.72],apexBottom=[cx,bottom+side*.72];
+   const square=[[[left,topY],[right,topY]],[[right,topY],[right,bottom]],[[right,bottom],[left,bottom]],[[left,bottom],[left,topY]]];
+   const roofStart=[[[left,topY],apexTop],[apexTop,[right,topY]]];
+   const roofEnd=[[[left,bottom],apexBottom],[apexBottom,[right,bottom]]];
+   const headSide=([[x1,y1],[x2,y2]])=>((Math.round(x1+y1+x2+y2))%2?'start':'end');
+
+   text(c,'Переверните домик',360,64,31,800);
+   paragraph(c,'Переложите две спички. Квадрат трогать нельзя.',360,112,{z:19});
+   text(c,t<.82?'Крыша сверху':'Крыша снизу',360,210,25,800,t<.82?'#334155':'#b91c1c');
+
+   square.forEach(e=>matchstick(c,e[0][0],e[0][1],e[1][0],e[1][1],{head:headSide(e)}));
+   c.save();c.globalAlpha=.28;c.setLineDash([8,7]);c.strokeStyle='#9ca3af';c.lineWidth=3;
+   roofStart.forEach(e=>{c.beginPath();c.moveTo(e[0][0],e[0][1]);c.lineTo(e[1][0],e[1][1]);c.stroke()});c.restore();
+
+   const m=ease(clamp((t-.20)/.58,0,1));
+   roofStart.forEach((e,i)=>{const local=ease(clamp((m-i*.08)/(1-i*.08),0,1)),lift=Math.sin(Math.PI*local),d=roofEnd[i];
+    matchstick(c,lerp(e[0][0],d[0][0],local),lerp(e[0][1],d[0][1],local)-lift*76,
+     lerp(e[1][0],d[1][0],local),lerp(e[1][1],d[1][1],local)-lift*76,{head:headSide(e),accent:true,lift})});
+   if(notes()&&m<1)roofStart.forEach((e,i)=>dimLabel(c,(e[0][0]+e[1][0])/2,(e[0][1]+e[1][1])/2-24,String(i+1),17,1-m));
+
+   const solved=clamp((t-.80)/.16,0,1);
+   if(solved>0&&gap.checked){c.save();c.globalAlpha=solved;c.fillStyle='rgba(220,38,38,.09)';c.strokeStyle='#dc2626';c.lineWidth=3;c.setLineDash([10,7]);
+    c.beginPath();c.moveTo(left,bottom);c.lineTo(apexBottom[0],apexBottom[1]);c.lineTo(right,bottom);c.closePath();c.fill();c.stroke();c.restore()}
+
+   if(notes()){
+    const steps=['1. Четыре спички квадрата остаются неподвижными.','2. Переносим две наклонные спички крыши вниз.','3. Домик перевёрнут, длина спичек не изменилась.'];
+    panel(c,62,780,596,244);
+    const active=t<.2?0:t<.8?1:2;
+    steps.forEach((s,i)=>{const yy=820+i*76;c.save();c.globalAlpha=i===active?1:.4;
+     if(i===active){c.beginPath();c.roundRect(78,yy-30,564,60,12);c.fillStyle='rgba(220,38,38,.07)';c.fill()}
+     paragraph(c,s,360,yy-12,{z:19,weight:i===active?800:650,color:i===active?'#7f1d1d':'#475569',maxW:540,lh:28});c.restore()});
+   }
+  }
+ },
+
+ /* ================= СПИЧКИ: РАЗВЕРНУТЬ СТРЕЛКУ ================= */
+ matchArrow:{
+  description:'Переложите две спички наконечника, чтобы стрелка вместо правой стороны указывала влево. Две спички древка остаются на месте.',
+  startFact:'Стрелка направлена вправо',
+  endFact:'Стрелка направлена влево',
+  file:'matches-turn-arrow.gif',
+  draw(c,t){
+   const y=500,len=3*U,x0=176,x1=x0+len,x2=x1+len;
+   const fixed=[[[x0,y],[x1,y]],[[x1,y],[x2,y]]];
+   const start=[[[x2,y],[x2-U*1.7,y-U*1.7]],[[x2,y],[x2-U*1.7,y+U*1.7]]];
+   const end=[[[x0,y],[x0+U*1.7,y-U*1.7]],[[x0,y],[x0+U*1.7,y+U*1.7]]];
+   const headSide=([[x1,y1],[x2,y2]])=>((Math.round(x1+y1+x2+y2))%2?'start':'end');
+
+   text(c,'Разверните стрелку',360,64,31,800);
+   paragraph(c,'Переложите две спички наконечника. Древко остаётся на месте.',360,112,{z:19});
+   text(c,t<.82?'Стрелка смотрит вправо':'Стрелка смотрит влево',360,210,25,800,t<.82?'#334155':'#b91c1c');
+
+   fixed.forEach(e=>matchstick(c,e[0][0],e[0][1],e[1][0],e[1][1],{head:headSide(e)}));
+   c.save();c.globalAlpha=.3;c.setLineDash([8,7]);c.strokeStyle='#9ca3af';c.lineWidth=3;
+   start.forEach(e=>{c.beginPath();c.moveTo(e[0][0],e[0][1]);c.lineTo(e[1][0],e[1][1]);c.stroke()});c.restore();
+
+   const m=ease(clamp((t-.20)/.58,0,1));
+   start.forEach((e,i)=>{const local=ease(clamp((m-i*.08)/(1-i*.08),0,1)),lift=Math.sin(Math.PI*local),d=end[i];
+    matchstick(c,lerp(e[0][0],d[0][0],local),lerp(e[0][1],d[0][1],local)-lift*72,
+     lerp(e[1][0],d[1][0],local),lerp(e[1][1],d[1][1],local)-lift*72,{head:headSide(e),accent:true,lift})});
+   if(notes()&&m<1)start.forEach((e,i)=>dimLabel(c,(e[0][0]+e[1][0])/2+28,(e[0][1]+e[1][1])/2,String(i+1),17,1-m));
+
+   const solved=clamp((t-.80)/.16,0,1);
+   if(solved>0&&gap.checked){c.save();c.globalAlpha=solved;c.fillStyle='rgba(220,38,38,.10)';c.strokeStyle='#dc2626';c.lineWidth=3;c.setLineDash([10,7]);
+    c.beginPath();c.moveTo(x0,y);c.lineTo(x0+U*1.7,y-U*1.7);c.lineTo(x0+U*1.25,y);c.lineTo(x0+U*1.7,y+U*1.7);c.closePath();c.fill();c.stroke();c.restore()}
+
+   if(notes()){
+    const steps=['1. Две горизонтальные спички образуют неподвижное древко.','2. Переносим наклонные спички на левый конец.','3. Наконечник теперь направляет стрелку влево.'];
+    panel(c,62,760,596,244);
+    const active=t<.2?0:t<.8?1:2;
+    steps.forEach((s,i)=>{const yy=800+i*76;c.save();c.globalAlpha=i===active?1:.4;
+     if(i===active){c.beginPath();c.roundRect(78,yy-30,564,60,12);c.fillStyle='rgba(220,38,38,.07)';c.fill()}
+     paragraph(c,s,360,yy-12,{z:19,weight:i===active?800:650,color:i===active?'#7f1d1d':'#475569',maxW:540,lh:28});c.restore()});
+   }
+  }
+ },
+
+
+
+ /* ================= СПИЧКИ: 9 + 3 = 5 ================= */
+ matchEquationAlt:{
+  description:'Переложите одну спичку, чтобы неверное равенство 9 + 3 = 5 стало верным. Вертикальная спичка из знака «плюс» превращает пятёрку в шестёрку, а плюс — в минус.',
+  startFact:'9 + 3 = 5 — неверно',
+  endFact:'9 − 3 = 6 — верно',
+  file:'matches-equation-nine-plus-three.gif',
+  draw(c,t){
+   const seg=70,oy=350;
+   const digitSeg={a:[[0,0],[1,0]],b:[[1,0],[1,1]],c:[[1,1],[1,2]],d:[[0,2],[1,2]],e:[[0,1],[0,2]],f:[[0,0],[0,1]],g:[[0,1],[1,1]]};
+   const digits={3:['a','b','g','c','d'],5:['a','f','g','c','d'],6:['a','f','g','e','d','c'],9:['a','b','c','d','f','g']};
+   const headSide=([[x1,y1],[x2,y2]])=>((Math.round(x1+y1+x2+y2))%2?'start':'end');
+   const at=(base,p)=>[base.x+p[0]*seg,base.y+p[1]*seg];
+   const edge=(base,name)=>digitSeg[name].map(p=>at(base,p));
+   const drawEdge=(e,opt={})=>matchstick(c,e[0][0],e[0][1],e[1][0],e[1][1],{head:headSide(e),...opt});
+   const bases={nine:{x:58,y:oy},plus:{x:218,y:oy+seg},three:{x:304,y:oy},eq:{x:460,y:oy+seg},five:{x:548,y:oy}};
+
+   text(c,'Исправьте равенство',360,64,31,800);
+   paragraph(c,'Переложите одну спичку, чтобы запись стала верной.',360,112,{z:19});
+   text(c,t<.78?'9 + 3 = 5':'9 − 3 = 6',360,220,27,800,t<.78?'#334155':'#b91c1c');
+
+   digits[9].forEach(s=>drawEdge(edge(bases.nine,s)));
+   digits[3].forEach(s=>drawEdge(edge(bases.three,s)));
+   const plusH=[[bases.plus.x-seg*.48,bases.plus.y],[bases.plus.x+seg*.48,bases.plus.y]];
+   const plusV=[[bases.plus.x,bases.plus.y-seg*.48],[bases.plus.x,bases.plus.y+seg*.48]];
+   const eq1=[[bases.eq.x-seg*.48,bases.eq.y-seg*.28],[bases.eq.x+seg*.48,bases.eq.y-seg*.28]];
+   const eq2=[[bases.eq.x-seg*.48,bases.eq.y+seg*.28],[bases.eq.x+seg*.48,bases.eq.y+seg*.28]];
+   drawEdge(plusH);drawEdge(eq1);drawEdge(eq2);
+   ['a','f','g','c','d'].forEach(s=>drawEdge(edge(bases.five,s))); // 5 without e until moved
+
+   const target=edge(bases.five,'e');
+   const m=ease(clamp((t-.24)/.48,0,1)),lift=Math.sin(Math.PI*m);
+   c.save();c.globalAlpha=.3;c.setLineDash([8,7]);c.strokeStyle='#9ca3af';c.lineWidth=3;
+   c.beginPath();c.moveTo(plusV[0][0],plusV[0][1]);c.lineTo(plusV[1][0],plusV[1][1]);c.stroke();c.restore();
+   matchstick(c,
+    lerp(plusV[0][0],target[0][0],m),lerp(plusV[0][1],target[0][1],m)-lift*70,
+    lerp(plusV[1][0],target[1][0],m),lerp(plusV[1][1],target[1][1],m)-lift*70,
+    {head:'end',accent:true,lift});
+   if(notes()&&m<1)dimLabel(c,bases.plus.x+34,bases.plus.y,'переложить',16,1-m);
+
+   const solved=clamp((t-.76)/.16,0,1);
+
+   if(notes()){
+    const steps=['1. Берём вертикальную спичку из знака «плюс».','2. Ставим её слева внизу у цифры 5.','3. Получаем верное равенство: 9 − 3 = 6.'];
+    panel(c,62,690,596,244);
+    const active=t<.24?0:t<.76?1:2;
+    steps.forEach((s,i)=>{const yy=730+i*76;c.save();c.globalAlpha=i===active?1:.4;
+     if(i===active){c.beginPath();c.roundRect(78,yy-30,564,60,12);c.fillStyle='rgba(220,38,38,.07)';c.fill()}
+     paragraph(c,s,360,yy-12,{z:19,weight:i===active?800:650,color:i===active?'#7f1d1d':'#475569',maxW:540,lh:28});c.restore()});
+   }
+   if(solved>0&&notes())text(c,'Одна спичка превратила знак действия и изменила результат.',360,1020,20,750,'#334155');
+  }
+ },
+
+ /* ================= СПИЧКИ: X + I = X ================= */
+ matchRoman:{
+  description:'Переложите одну спичку, чтобы неверное римское равенство X + I = X стало верным. Вертикальная спичка из плюса переносится перед правым X.',
+  startFact:'X + I = X — неверно',
+  endFact:'X − I = IX — верно',
+  file:'matches-roman-x-plus-i.gif',
+  draw(c,t){
+   const cx1=130,cx2=252,cx3=388,cx4=570,y=438,h=148,w=54;
+   const headSide=([[x1,y1],[x2,y2]])=>((Math.round(x1+y1+x2+y2))%2?'start':'end');
+   const drawM=(e,opt={})=>matchstick(c,e[0][0],e[0][1],e[1][0],e[1][1],{head:headSide(e),...opt});
+   const romanX=(cx)=>[[[cx-w,y-h/2],[cx+w,y+h/2]],[[cx-w,y+h/2],[cx+w,y-h/2]]];
+   const romanI=(cx)=>[[[cx,y-h/2],[cx,y+h/2]]];
+   const plusH=[[cx2-38,y],[cx2+38,y]], plusV=[[cx2,y-38],[cx2,y+38]];
+   const eq1=[[cx3-38,y-24],[cx3+38,y-24]], eq2=[[cx3-38,y+24],[cx3+38,y+24]];
+
+   text(c,'Исправьте римское равенство',360,64,31,800);
+   paragraph(c,'Переложите одну спичку. Римские цифры тоже можно исправлять спичками.',360,112,{z:19});
+   text(c,t<.78?'X + I = X':'X − I = IX',360,220,27,800,t<.78?'#334155':'#b91c1c');
+
+   romanX(cx1).forEach(e=>drawM(e));
+   romanI(cx3-84).forEach(e=>drawM(e));
+   romanX(cx4).forEach(e=>drawM(e));
+   drawM(plusH); drawM(eq1); drawM(eq2);
+
+   const target=[[cx4-86,y-h/2],[cx4-86,y+h/2]]; // I before X
+   const m=ease(clamp((t-.24)/.48,0,1)), lift=Math.sin(Math.PI*m);
+   c.save();c.globalAlpha=.3;c.setLineDash([8,7]);c.strokeStyle='#9ca3af';c.lineWidth=3;
+   c.beginPath();c.moveTo(plusV[0][0],plusV[0][1]);c.lineTo(plusV[1][0],plusV[1][1]);c.stroke();c.restore();
+   matchstick(c,
+    lerp(plusV[0][0],target[0][0],m),lerp(plusV[0][1],target[0][1],m)-lift*70,
+    lerp(plusV[1][0],target[1][0],m),lerp(plusV[1][1],target[1][1],m)-lift*70,
+    {head:'end',accent:true,lift});
+   if(notes()&&m<1)dimLabel(c,cx2+34,y,'переложить',16,1-m);
+
+   const solved=clamp((t-.76)/.16,0,1);
+
+   if(notes()){
+    const steps=['1. Забираем вертикальную спичку из знака «плюс».','2. Ставим её перед правым X, получая IX.','3. Плюс превращается в минус: X − I = IX.'];
+    panel(c,62,700,596,244);
+    const active=t<.24?0:t<.76?1:2;
+    steps.forEach((s,i)=>{const yy=740+i*76;c.save();c.globalAlpha=i===active?1:.4;
+     if(i===active){c.beginPath();c.roundRect(78,yy-30,564,60,12);c.fillStyle='rgba(220,38,38,.07)';c.fill()}
+     paragraph(c,s,360,yy-12,{z:19,weight:i===active?800:650,color:i===active?'#7f1d1d':'#475569',maxW:540,lh:28});c.restore()});
+   }
+   if(solved>0&&notes())text(c,'Одна спичка изменила и знак операции, и римскую запись результата.',360,1020,20,750,'#334155');
+  }
+ },
+
+
+
+
+ /* ================= ХАНОЙСКАЯ БАШНЯ ================= */
+ hanoi:{
+  description:'Классическая головоломка «Ханойская башня»: нужно перенести всю башню с левого стержня на правый, используя средний как вспомогательный. Нельзя класть больший диск на меньший.',
+  startFact:'4 диска на левом стержне',
+  endFact:'Все 4 диска на правом стержне',
+  file:'tower-of-hanoi.gif',
+  draw(c,t){
+   const pegCenters=[3.5*U,7.5*U,11.5*U], baseLeft=1*U, baseTop=18*U, baseW=13*U, baseH=U, pegTop=9*U, liftBottom=6*U;
+   const colors={1:'#60a5fa',2:'#34d399',3:'#f59e0b',4:'#ef4444'};
+   const widths={1:2*U,2:3*U,3:4*U,4:5*U};
+   const diskH=.72*U;
+   function solve(n,a,b,c,out){if(!n)return;solve(n-1,a,c,b,out);out.push([a,c]);solve(n-1,b,a,c,out)}
+   const moves=[];solve(4,0,1,2,moves);
+   const states=[[[4,3,2,1],[],[]]];
+   const movingDisks=[];
+   for(const [from,to] of moves){
+    const s=states[states.length-1].map(v=>v.slice());
+    const disk=s[from].pop(); movingDisks.push(disk); s[to].push(disk); states.push(s);
+   }
+   function bottomAt(state,peg,disk){const idx=state[peg].indexOf(disk);return baseTop-idx*U}
+   function drawPegSystem(){
+    c.save();
+    c.fillStyle='#8b5a2b';c.fillRect(baseLeft,baseTop,baseW,baseH);
+    c.fillStyle='#6b4226';c.fillRect(baseLeft,baseTop,baseW,10);
+    pegCenters.forEach((x,i)=>{c.fillStyle='#92400e';c.fillRect(x-U*.14,pegTop,U*.28,baseTop-pegTop); if(notes())text(c,String.fromCharCode(65+i),x,baseTop+U*.7,18,800,'#475569',24)});
+    c.restore();
+   }
+   function drawDisk(disk,x,bottom,accent=0){
+    const w=widths[disk];
+    c.save();
+    c.fillStyle=colors[disk];c.strokeStyle=accent?'#b91c1c':'rgba(17,24,39,.45)';c.lineWidth=accent?3:2;
+    c.beginPath();c.roundRect(x-w/2,bottom-diskH,w,diskH,10);c.fill();c.stroke();
+    c.fillStyle='rgba(255,255,255,.25)';c.fillRect(x-w/2+10,bottom-diskH+8,w-20,8);
+    c.restore();
+   }
+   function drawState(state,skipPeg=-1,skipDisk=-1){
+    state.forEach((stack,peg)=>stack.forEach(d=>{if(!(peg===skipPeg&&d===skipDisk)){drawDisk(d,pegCenters[peg],bottomAt(state,peg,d))}}));
+   }
+
+   text(c,'Ханойская башня',360,64,31,800);
+   paragraph(c,'Перенесите все диски с левого стержня на правый. Больший диск нельзя класть на меньший.',360,112,{z:18,maxW:620,lh:27});
+
+   const intro=.12,outro=.92,total=moves.length;
+   const u=clamp((t-intro)/(outro-intro),0,1)*total;
+   const moveIndex=Math.min(total-1,Math.floor(Math.min(u,total-1e-6)));
+   const frac=clamp(u-moveIndex,0,1);
+   const done=t>=outro;
+   drawPegSystem();
+
+   if(t<intro){
+    drawState(states[0]);
+   }else if(done){
+    drawState(states[states.length-1]);
+   }else{
+    const before=states[moveIndex], after=states[moveIndex+1], moved=movingDisks[moveIndex], from=moves[moveIndex][0], to=moves[moveIndex][1];
+    const sourceBottom=bottomAt(before,from,moved), targetBottom=bottomAt(after,to,moved);
+    let mx=pegCenters[from], mb=sourceBottom;
+    if(frac<.30){const k=ease(frac/.30); mb=lerp(sourceBottom,liftBottom,k)}
+    else if(frac<.70){const k=ease((frac-.30)/.40); mx=lerp(pegCenters[from],pegCenters[to],k); mb=liftBottom}
+    else{const k=ease((frac-.70)/.30); mx=pegCenters[to]; mb=lerp(liftBottom,targetBottom,k)}
+    drawState(before,from,moved);
+    drawDisk(moved,mx,mb,1);
+   }
+
+   if(notes()){
+    const shownMove=t<intro?0:done?moves.length:Math.min(moveIndex+1,moves.length);
+    text(c,'Ход '+shownMove+' из '+moves.length,360,238,23,800,'#334155');
+    if(!done&&t>=intro){
+     const moved=movingDisks[moveIndex], from=moves[moveIndex][0], to=moves[moveIndex][1];
+     text(c,'Перемещается диск '+moved+': '+String.fromCharCode(65+from)+' → '+String.fromCharCode(65+to),360,276,19,700,'#7f1d1d');
+    }else if(done){
+     text(c,'Минимальное число ходов: 2⁴ − 1 = 15',360,276,19,700,'#7f1d1d');
+    }
+    const step=t<intro?0:done?2:1;
+    const steps=['1. Исходная башня собрана на стержне A.','2. Диски переносятся по одному с соблюдением правил.','3. В конце вся башня собрана на стержне C.'];
+    panel(c,62,932,596,170);
+    steps.forEach((s,i)=>{const active=i===step,yy=968+i*46;c.save();c.globalAlpha=active?1:.42;
+      if(active){c.beginPath();c.roundRect(78,yy-22,564,38,10);c.fillStyle='rgba(220,38,38,.07)';c.fill()}
+      paragraph(c,s,360,yy-8,{z:17,weight:active?800:650,color:active?'#7f1d1d':'#475569',maxW:540,lh:24});c.restore();
+    });
+   }
+  }
+ },
+ /* ================= ШАХМАТНАЯ ДОСКА: 4 КОНЯ ================= */
+ knightsBoard:{
+  description:'На шахматной доске стоят 4 коня: a8, b7, c6, d5. Сначала показывается обычное разбиение доски на 4 части — по одному коню в каждой. После повторного запуска показывается второе решение: 4 одинаковые по форме и площади части, образующие спираль.',
+  startFact:'Кони: a8, b7, c6, d5',
+  endFact:'Есть и обычное, и спиральное решение',
+  file:'chessboard-four-knights.gif',
+  draw(c,t){
+   const cs=U,bx=4*U,by=7*U,letters='abcdefgh'.split('');
+   const knights=[[0,0],[1,1],[2,2],[3,3]];
+   const regions1=[
+    {name:'A',color:'rgba(59,130,246,.25)',stroke:'#2563eb',cells:[[0,0],[1,0],[2,0],[0,1],[0,2],[1,2],[0,3],[1,3],[0,4],[1,4],[0,5],[1,5],[0,6],[1,6],[0,7],[1,7]]},
+    {name:'B',color:'rgba(245,158,11,.24)',stroke:'#d97706',cells:[[3,0],[4,0],[5,0],[6,0],[7,0],[1,1],[2,1],[3,1],[4,1],[5,1],[6,1],[7,1],[4,2],[5,2],[4,3],[5,3]]},
+    {name:'C',color:'rgba(34,197,94,.24)',stroke:'#15803d',cells:[[2,2],[3,2],[2,3],[2,4],[2,5],[3,5],[4,5],[5,5],[2,6],[3,6],[4,6],[5,6],[2,7],[3,7],[4,7],[5,7]]},
+    {name:'D',color:'rgba(168,85,247,.22)',stroke:'#7c3aed',cells:[[6,2],[7,2],[3,3],[6,3],[7,3],[3,4],[4,4],[5,4],[6,4],[7,4],[6,5],[7,5],[6,6],[7,6],[6,7],[7,7]]}
+   ];
+   const regions2=[
+    {name:'A',color:'rgba(59,130,246,.25)',stroke:'#2563eb',cells:[[0,0],[1,0],[2,0],[3,0],[4,0],[5,0],[6,0],[6,1],[6,2],[6,3],[6,4],[6,5],[5,5],[4,5],[3,5],[3,4]]},
+    {name:'B',color:'rgba(245,158,11,.24)',stroke:'#d97706',cells:[[7,0],[7,1],[7,2],[7,3],[7,4],[7,5],[7,6],[6,6],[5,6],[4,6],[3,6],[2,6],[2,5],[2,4],[2,3],[3,3]]},
+    {name:'C',color:'rgba(34,197,94,.24)',stroke:'#15803d',cells:[[7,7],[6,7],[5,7],[4,7],[3,7],[2,7],[1,7],[1,6],[1,5],[1,4],[1,3],[1,2],[2,2],[3,2],[4,2],[4,3]]},
+    {name:'D',color:'rgba(168,85,247,.22)',stroke:'#7c3aed',cells:[[0,7],[0,6],[0,5],[0,4],[0,3],[0,2],[0,1],[1,1],[2,1],[3,1],[4,1],[5,1],[5,2],[5,3],[5,4],[4,4]]}
+   ];
+
+   const phase1=clamp(t/.5,0,1), phase2=clamp((t-.5)/.5,0,1), second=t>.5;
+   const local=second?phase2:phase1;
+   const step=local<.24?0:local<.78?1:2;
+   const cellRect=(x,y)=>[bx+x*cs,by+y*cs,cs,cs];
+   const activeRegions=second?regions2:regions1;
+
+   function drawBoard(alpha=1){
+    c.save();c.globalAlpha=alpha;
+    for(let y=0;y<8;y++)for(let x=0;x<8;x++){
+     const [px,py,w,h]=cellRect(x,y);
+     c.fillStyle=(x+y)%2===0?'#f8fafc':'#e2e8f0'; c.fillRect(px,py,w,h);
+     c.strokeStyle='rgba(100,116,139,.45)'; c.lineWidth=1; c.strokeRect(px,py,w,h);
+    }
+    c.lineWidth=3;c.strokeStyle='#475569';c.strokeRect(bx,by,cs*8,cs*8);
+    if(notes()){
+     letters.forEach((ch,i)=>{text(c,ch,bx+i*cs+cs/2,by+cs*8+22,14,700,'#475569'); text(c,String(8-i),bx-20,by+i*cs+cs/2+4,14,700,'#475569')});
+    }
+    c.restore();
+   }
+   function drawKnight(x,y,a=1){const [px,py,w,h]=cellRect(x,y);c.save();c.globalAlpha=a;text(c,'♞',px+w/2,py+h*.68,30,800,'#111827');c.restore()}
+   function drawRegion(region,a=1){c.save();c.globalAlpha=a;region.cells.forEach(([x,y])=>{const [px,py,w,h]=cellRect(x,y);c.fillStyle=region.color;c.fillRect(px+1.5,py+1.5,w-3,h-3)});c.restore()}
+   function drawOutline(region,a=1){
+    const regionSet=new Set(region.cells.map(([x,y])=>x+','+y));
+    const has=(x,y)=>regionSet.has(x+','+y);
+    c.save();c.globalAlpha=a;c.strokeStyle=region.stroke;c.lineWidth=4;c.lineJoin='round';
+    region.cells.forEach(([x,y])=>{const [px,py,w,h]=cellRect(x,y);c.beginPath();
+     if(!has(x,y-1)){c.moveTo(px,py);c.lineTo(px+w,py)}
+     if(!has(x+1,y)){c.moveTo(px+w,py);c.lineTo(px+w,py+h)}
+     if(!has(x,y+1)){c.moveTo(px+w,py+h);c.lineTo(px,py+h)}
+     if(!has(x-1,y)){c.moveTo(px,py+h);c.lineTo(px,py)}
+     c.stroke();
+    });
+    c.restore();
+   }
+
+   text(c,'Четыре коня на шахматной доске',360,64,30,800);
+   text(c,second?'Решение 2: одинаковые фигуры и площади':'Решение 1: любое корректное разбиение',360,108,22,800,second?'#7f1d1d':'#334155');
+   paragraph(c,second
+    ?'Теперь показываем более сильный вариант: 4 одинаковые по форме части. Самая наглядная схема — спиральное разбиение.'
+    :'Сначала разбиваем доску на 4 части так, чтобы в каждой части оказался ровно один конь.',360,148,{z:17,maxW:620,lh:27});
+
+   const showBoard=clamp(local/.14,0,1), showParts=ease(clamp((local-.26)/.34,0,1)), finalA=clamp((local-.8)/.12,0,1);
+   drawBoard(showBoard);
+   knights.forEach(([x,y],i)=>drawKnight(x,y,clamp((local-.08-i*.03)/.14,0,1)));
+
+   if(showParts>0){
+    activeRegions.forEach((r,i)=>{const a=clamp((showParts-i*.12)/.65,0,1); if(a>0){drawRegion(r,a); drawOutline(r,a)}});
+    knights.forEach(([x,y])=>drawKnight(x,y,1));
+   }
+
+   if(finalA>0&&notes()){
+    c.save(); c.globalAlpha=finalA;
+    activeRegions.forEach((r,i)=>{const knightCount=r.cells.filter(([x,y])=>knights.some(k=>k[0]===x&&k[1]===y)).length;
+      const cx=bx+cs*8+U*1.4, cy=by+U*1.2+i*U*1.55;
+      c.beginPath(); c.roundRect(cx-56,cy-22,112,44,12); c.fillStyle='rgba(255,255,255,.92)'; c.fill(); c.strokeStyle=r.stroke; c.lineWidth=2; c.stroke();
+      text(c,r.name, cx-30, cy+3, 18, 900, r.stroke, 24); text(c,'♞ '+knightCount, cx+18, cy+3, 18, 800, '#111827', 42);
+    });
+    c.restore();
+   }
+
+   if(notes()){
+    const steps=second
+     ?['1. Возвращаемся к исходному расположению 4 коней.','2. Показываем спиральное разбиение на 4 одинаковые части.','3. В каждой одинаковой части находится ровно один конь.']
+     :['1. Показываем исходное положение четырёх коней.','2. Проводим границы первого корректного разбиения.','3. В финале видно: каждая часть содержит ровно одного коня.'];
+    panel(c,62,900,596,194);
+    steps.forEach((s,i)=>{const active=i===step,yy=938+i*56;c.save();c.globalAlpha=active?1:.42;
+      if(active){c.beginPath();c.roundRect(78,yy-26,564,48,12);c.fillStyle='rgba(220,38,38,.07)';c.fill()}
+      paragraph(c,s,360,yy-12,{z:18,weight:active?800:650,color:active?'#7f1d1d':'#475569',maxW:540,lh:26});c.restore();
+    });
+   }
+
+   if(finalA>0&&notes()){
+    text(c,second
+      ?'Спиральное решение даёт 4 одинаковые области площадью по 16 клеток.'
+      :'Это первое корректное разбиение: 4 области и в каждой по одному коню.',360,860,19,750,'#334155');
+   }
+
+   // в точке 50% первый вариант полностью показан и анимация останавливается — дальше второе решение.
+  }
+ },
  /* ================= ПАУК И МУХА ================= */
  spider:{
   description:'Паук и муха сидят в противоположных углах параллелепипеда. Боковая грань разворачивается в плоскость передней, точки соединяются прямой, и путь возвращается на поверхность.',
@@ -510,26 +1121,29 @@ const puzzles={
    dimLabel(c,fly.x-30,fly.y+30,'муха',16);
 
    dimension(c,front[3][0],front[3][1],front[2][0],front[2][1],'30',34);
-   dimension(c,front[0][0],front[0][1],front[3][0],front[3][1],'12',-34);
+   dimension(c,front[0][0],front[0][1],front[3][0],front[3][1],'12',34);
    dimension(c,front[1][0],front[1][1],rightFlat[1][0],rightFlat[1][1],'12',-30,17);
 
    if(notes())text(c,'через воздух нельзя',360,fy+short+96,21,800,'#dc2626');
 
-   const steps=['1. Разворачиваем боковую грань в плоскость передней.','2. Соединяем паука и муху прямой — это и есть кратчайший путь.','3. Складываем грань обратно: путь остаётся на поверхности.'];
-   panel(c,62,760,596,244);
-   steps.forEach((s,i)=>{
-    const active=i===step,y=800+i*76;
-    c.save();c.globalAlpha=active?1:.4;
-    if(active){c.beginPath();c.roundRect(78,y-30,564,60,12);c.fillStyle='rgba(220,38,38,.07)';c.fill()}
-    paragraph(c,s,360,y-12,{z:19,weight:active?800:650,color:active?'#7f1d1d':'#475569',maxW:540,lh:28});
-    c.restore();
-   });
-   if(t>=.86)text(c,'Путь идёт по двум граням и короче любого обхода по рёбрам.',360,1060,20,700,'#334155');
+   if(notes()){
+    const steps=['1. Разворачиваем боковую грань в плоскость передней.','2. Соединяем паука и муху прямой — это и есть кратчайший путь.','3. Складываем грань обратно: путь остаётся на поверхности.'];
+    panel(c,62,760,596,244);
+    steps.forEach((s,i)=>{
+     const active=i===step,y=800+i*76;
+     c.save();c.globalAlpha=active?1:.4;
+     if(active){c.beginPath();c.roundRect(78,y-30,564,60,12);c.fillStyle='rgba(220,38,38,.07)';c.fill()}
+     paragraph(c,s,360,y-12,{z:19,weight:active?800:650,color:active?'#7f1d1d':'#475569',maxW:540,lh:28});
+     c.restore();
+    });
+   }
+   if(t>=.86&&notes())text(c,'Путь идёт по двум граням и короче любого обхода по рёбрам.',360,1060,20,700,'#334155');
   }
  }
 };
 
 function current(){return puzzles[puzzleSelect.value]}
+function isKnightsScene(){return puzzleSelect.value==='knightsBoard'}
 function updateMeta(){const q=current();description.textContent=q.description;startFact.textContent=q.startFact;endFact.textContent=q.endFact;downloadGif.download=q.file;document.title=q.description.split(':')[0].slice(0,60)+' — геометрическая задача'}
 function scene(c,t,w=canvas.width,h=canvas.height){
  overlay=[];
@@ -543,28 +1157,58 @@ function render(){
  try{scene(ctx,p);status.dataset.renderError=''}
  catch(err){console.error(err);status.dataset.renderError='1';status.textContent='Ошибка отрисовки: '+(err?.message||err)}
  range.value=Math.round(p*1000);pct.textContent=Math.round(p*100)+'%';
- play.textContent=playing?'Пауза':p>=1?'Повторить':'Запустить';
+ if(playing)play.textContent='Пауза';
+ else if(isKnightsScene()&&p>=.5&&p<1&&knightsPhase===0)play.textContent='Показать решение 2';
+ else play.textContent=p>=1?'Повторить':'Запустить';
 }
-function tick(now){if(!playing)return;p=clamp(p0+(now-t0)/5600,0,1);render();if(p>=1){playing=false;render();return}raf=requestAnimationFrame(tick)}
-play.onclick=()=>{if(playing){playing=false;cancelAnimationFrame(raf);render();return}if(p>=1)p=0;playing=true;p0=p;t0=performance.now();raf=requestAnimationFrame(tick);render()};
-reset.onclick=()=>{playing=false;cancelAnimationFrame(raf);p=0;render()};
-range.oninput=e=>{playing=false;cancelAnimationFrame(raf);p=+e.target.value/1000;render()};
-grid.onchange=labels.onchange=gap.onchange=render;
-puzzleSelect.onchange=()=>{playing=false;cancelAnimationFrame(raf);p=0;status.textContent='';downloadGif.classList.add('hidden');updateMeta();render()};
+function tick(now){
+ if(!playing)return;
+ const span=Math.max(.001,Math.abs(p1-p0));
+ const alpha=clamp((now-t0)/(currentDurationMs*span),0,1);
+ p=lerp(p0,p1,alpha);
+ render();
+ if(alpha>=1){
+  playing=false;
+  if(isKnightsScene()&&knightsPhase===0&&p1===.5&&status.dataset.renderError!=='1')status.textContent='Первое решение показано. Нажмите «Показать решение 2». ';
+  render();
+  return;
+ }
+ raf=requestAnimationFrame(tick)
+}
+play.onclick=()=>{
+ if(playing){playing=false;cancelAnimationFrame(raf);render();return}
+ if(isKnightsScene()){
+  if(p>=1){p=0;knightsPhase=0;status.textContent=''}
+  else if(p>=.5&&knightsPhase===0){knightsPhase=1;status.textContent=''}
+ }else if(p>=1){p=0}
+ currentDurationMs=getDurationMs();
+ p0=p;
+ p1=isKnightsScene()&&knightsPhase===0?.5:1;
+ playing=true;
+ t0=performance.now();
+ raf=requestAnimationFrame(tick);
+ render()
+};
+reset.onclick=()=>{playing=false;cancelAnimationFrame(raf);p=0;p0=0;p1=1;knightsPhase=0;status.textContent='';currentDurationMs=getDurationMs();render()};
+range.oninput=e=>{playing=false;cancelAnimationFrame(raf);p=+e.target.value/1000;p0=p;if(isKnightsScene())knightsPhase=p>.5?1:0;status.textContent='';render()};
+durationInput.onchange=()=>{currentDurationMs=getDurationMs();status.textContent='';render()};
+grid.onchange=labels.onchange=sizes.onchange=gap.onchange=()=>{status.textContent='';render()};
+puzzleSelect.onchange=()=>{playing=false;cancelAnimationFrame(raf);p=0;p0=0;p1=1;knightsPhase=0;status.textContent='';currentDurationMs=getDurationMs();downloadGif.classList.add('hidden');updateMeta();render()};
 makeGif.onclick=async()=>{
  playing=false;cancelAnimationFrame(raf);
- makeGif.disabled=play.disabled=reset.disabled=puzzleSelect.disabled=true;
+ makeGif.disabled=play.disabled=reset.disabled=puzzleSelect.disabled=durationInput.disabled=true;
  downloadGif.classList.add('hidden');status.textContent='Загрузка GIF-модуля…';
  if(gifUrl){URL.revokeObjectURL(gifUrl);gifUrl=null}
  try{
   const {GIFEncoder,quantize,applyPalette}=await loadGifenc();
   status.textContent='Создание GIF…';
   const ec=document.createElement('canvas');ec.width=540;ec.height=960;
-  const ex=ec.getContext('2d',{alpha:false,willReadFrequently:true}),enc=GIFEncoder(),frames=54;
+  const ex=ec.getContext('2d',{alpha:false,willReadFrequently:true}),enc=GIFEncoder();
+  const totalMs=getDurationMs(),fps=12,frames=Math.max(36,Math.round(totalMs/1000*fps)),frameDelay=Math.max(60,Math.round(totalMs/frames));
   for(let i=0;i<frames;i++){
    scene(ex,i/(frames-1),ec.width,ec.height);
    const img=ex.getImageData(0,0,ec.width,ec.height),pal=quantize(img.data,128,{format:'rgb444'}),idx=applyPalette(img.data,pal,'rgb444');
-   enc.writeFrame(idx,ec.width,ec.height,{palette:pal,delay:i===frames-1?1800:95,repeat:0});
+   enc.writeFrame(idx,ec.width,ec.height,{palette:pal,delay:i===frames-1?1500:frameDelay,repeat:0});
    if(i%3===0){status.textContent=`Создание GIF: ${Math.round((i+1)/frames*100)}%`;await new Promise(r=>setTimeout(r,0))}
   }
   enc.finish();
@@ -573,7 +1217,7 @@ makeGif.onclick=async()=>{
   gifUrl=URL.createObjectURL(blob);downloadGif.href=gifUrl;downloadGif.classList.remove('hidden');
   status.textContent=`GIF готов: ${(blob.size/1024/1024).toFixed(1)} МБ`;
  }catch(err){console.error(err);status.textContent='Ошибка создания GIF: '+(err?.message||err)}
- finally{makeGif.disabled=play.disabled=reset.disabled=puzzleSelect.disabled=false}
+ finally{makeGif.disabled=play.disabled=reset.disabled=puzzleSelect.disabled=durationInput.disabled=false}
 };
 updateMeta();render();
 </script>
