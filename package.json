@@ -1,0 +1,23 @@
+{
+  "name": "geometric-paradoxes",
+  "version": "2.0.0",
+  "private": true,
+  "type": "module",
+  "description": "Сандбокс «Геометрические парадоксы»: анимированные задачи на canvas с экспортом GIF",
+  "scripts": {
+    "dev": "vite",
+    "build": "vite build",
+    "preview": "vite preview --port 4173",
+    "check": "node scripts/check.mjs",
+    "smoke": "node scripts/smoke.mjs",
+    "verify": "npm run check && npm run build && npm run smoke"
+  },
+  "dependencies": {
+    "gifenc": "^1.0.3"
+  },
+  "devDependencies": {
+    "jsdom": "^30.0.1",
+    "vite": "^5.4.10",
+    "vite-plugin-singlefile": "^2.0.3"
+  }
+}

@@ -1,0 +1,45 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Геометрические парадоксы и перестановки</title>
+</head>
+<body>
+<main>
+  <h1 class="title">Геометрические парадоксы</h1>
+  <p id="description" class="sub"></p>
+  <section class="panel">
+    <div class="selector">
+      <label for="puzzle">Выберите задачу</label>
+      <!-- Пункты списка формируются из реестра задач (src/puzzles/index.js). -->
+      <select id="puzzle"></select>
+    </div>
+    <div class="facts">
+      <div class="fact"><span>Начальное состояние</span><b id="startFact"></b></div>
+      <div class="fact"><span>Результат</span><b id="endFact"></b></div>
+    </div>
+    <div class="canvas-wrap"><canvas id="scene" width="720" height="1280"></canvas><canvas id="webglScene" class="hidden" width="720" height="1280" aria-hidden="true"></canvas></div>
+    <div class="controls">
+      <button id="play" class="primary">Запустить</button>
+      <button id="reset">Сбросить</button>
+      <button id="makeGif">Создать GIF</button>
+      <a id="downloadGif" class="button hidden">Скачать GIF</a>
+    </div>
+    <div class="speed-row">
+      <label for="duration">Время анимации, с</label>
+      <input id="duration" type="number" min="1" max="60" step="0.1" value="5.6">
+    </div>
+    <div class="range-row"><input id="range" type="range" min="0" max="1000" value="0"><output id="pct">0%</output></div>
+    <div class="checks">
+      <label><input id="grid" type="checkbox" checked> Фон в клетку</label>
+      <label><input id="labels" type="checkbox" checked> Пояснения</label>
+      <label><input id="sizes" type="checkbox" checked> Размеры</label>
+      <label><input id="gap" type="checkbox" checked> Подсветка ответа</label>
+    </div>
+    <div id="status" class="status"></div>
+  </section>
+</main>
+<script type="module" src="/src/main.js"></script>
+</body>
+</html>

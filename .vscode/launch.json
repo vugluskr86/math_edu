@@ -1,0 +1,19 @@
+{
+  "version": "0.2.0",
+  "configurations": [
+    {
+      "name": "Запустить в Chrome (vite dev)",
+      "type": "chrome",
+      "request": "launch",
+      "url": "http://localhost:5173",
+      "webRoot": "${workspaceFolder}",
+      "sourceMaps": true
+    },
+    {
+      "name": "Открыть собранный dist/index.html",
+      "type": "chrome",
+      "request": "launch",
+      "file": "${workspaceFolder}/dist/index.html"
+    }
+  ]
+}
