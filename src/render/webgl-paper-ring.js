@@ -237,10 +237,12 @@ export function renderPaperRingWebgl(gl, t, width, height) {
   }
 
   const fold = ease((t - .08) / .25);
-  const cuts = clamp((t - .34) / .24);
-  const ribbonA = clamp((t - .55) / .12);
-  const morph = ease((t - .66) / .25);
-  const showPerson = clamp((t - .89) / .08);
+  const cuts = clamp((t - .32) / .23);
+  const bridgeCut = clamp((t - .53) / .11);
+  const bridgeRemove = ease((t - .62) / .10);
+  const ribbonA = clamp((t - .70) / .11);
+  const morph = ease((t - .79) / .19);
+  const showPerson = clamp((t - .94) / .05);
   const data = [];
   const paper = [.98, .87, .65, 1], paperTop = [1, .94, .78, 1], red = [.86, .10, .08, 1], green = [.08, .58, .25, 1];
 
@@ -259,9 +261,28 @@ export function renderPaperRingWebgl(gl, t, width, height) {
       const y = fromFold ? .06 + length / 2 : 1.45 - length / 2;
       box(data, [x, y, .105], [.035, length, .035], red);
     }
-    if (cuts > .65) for (let i = 1; i < 10; i++) {
-      const x = -1.52 + i * .304;
-      box(data, [x, .025, .12], [.13, .04, .04], i === 1 || i === 9 ? green : red);
+    if (cuts > .65) {
+      // Крайние перемычки помечены зелёным: они остаются и замыкают ленту.
+      box(data, [-1.52, .025, .125], [.15, .08, .045], green);
+      box(data, [1.52, .025, .125], [.15, .08, .045], green);
+      // Внутренние бумажные перемычки последовательно режутся и отделяются.
+      for (let i = 1; i < 10; i++) {
+        const x = -1.52 + i * .304;
+        const cutA = clamp((bridgeCut * 9 - (i - 1) + 1) / 1.2);
+        const removeA = ease(clamp((bridgeRemove * 9 - (i - 1) + 1) / 1.3));
+        if (removeA < .99) box(data, [x, .025, .125], [.15, .085, .048], paperTop);
+        if (cutA > 0 && removeA < .96) box(data, [x, .025, .158], [.15 * cutA, .019, .024], red);
+        if (removeA > 0) {
+          // Отрезанный кусочек уходит из плоскости листа: это не просто смена цвета.
+          const dir = i % 2 ? -1 : 1;
+          const lift = Math.sin(removeA * Math.PI) * .42;
+          box(data, [x + dir * .22 * removeA, .06 + .42 * removeA, .16 + lift], [.13, .075, .045], [.83, .31, .18, 1]);
+        }
+        if (removeA > .78) {
+          // Тёмный паз остаётся на месте удалённой перемычки.
+          box(data, [x, .025, .152], [.17, .10, .018], [.20, .14, .09, 1]);
+        }
+      }
     }
   }
 
@@ -283,7 +304,11 @@ export function renderPaperRingWebgl(gl, t, width, height) {
   gl.enableVertexAttribArray(state.position); gl.vertexAttribPointer(state.position, 3, gl.FLOAT, false, stride, 0);
   gl.enableVertexAttribArray(state.normal); gl.vertexAttribPointer(state.normal, 3, gl.FLOAT, false, stride, 3 * 4);
   gl.enableVertexAttribArray(state.color); gl.vertexAttribPointer(state.color, 4, gl.FLOAT, false, stride, 6 * 4);
-  const eye = [4.7, -6.4, 4.2], view = lookAt(eye, [0, .2, .15], [0, 0, 1]);
+  // В момент удаления перемычек камера ненадолго приближается к линии сгиба.
+  const cutFocus = Math.sin(Math.PI * clamp((t - .49) / .28));
+  const eye = mix3([4.7, -6.4, 4.2], [3.7, -4.9, 3.15], cutFocus);
+  const target = mix3([0, .2, .15], [0, .55, .10], cutFocus);
+  const view = lookAt(eye, target, [0, 0, 1]);
   // Широкое поле зрения нужно для портретного canvas: кольцо целиком остаётся в кадре.
   gl.uniformMatrix4fv(state.matrix, false, new Float32Array(multiply(perspective(Math.PI / 2.6, width / height, .1, 30), view)));
   gl.uniform3f(state.light, -.4, -.7, 1);

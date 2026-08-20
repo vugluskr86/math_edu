@@ -12,15 +12,21 @@ import { viteSingleFile } from 'vite-plugin-singlefile';
  * Результат: dist/index.html можно открыть двойным кликом, положить на любой
  * хостинг или отправить одним файлом — интернет не нужен.
  */
-export default defineConfig({
-  base: './',
+export default defineConfig(({ mode }) => {
+  // Pages-сборка не очищает docs/: там также лежит документация проекта.
+  const pages = mode === 'pages';
+  return {
+  // GitHub Pages публикует проект не из корня домена, а из /math_edu/.
+  // Локальная single-file сборка по-прежнему использует относительные пути.
+  base: pages ? '/math_edu/' : './',
   plugins: [viteSingleFile({ removeViteModuleLoader: true })],
   build: {
     target: 'es2020',
     // Помощник предзагрузки модулей не нужен: файл один и грузить нечего.
     // Заодно из бандла исчезает import.meta.url — он мешает открытию по file://.
     modulePreload: false,
-    outDir: 'dist',
+    outDir: pages ? 'docs' : 'dist',
+    emptyOutDir: !pages,
     cssCodeSplit: false,
     assetsInlineLimit: 100_000_000, // встраивать любые ассеты как data-URI
     chunkSizeWarningLimit: 4096,
@@ -33,4 +39,5 @@ export default defineConfig({
     port: 5173,
     open: true,
   },
+  };
 });

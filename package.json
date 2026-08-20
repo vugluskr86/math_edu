@@ -7,10 +7,12 @@
   "scripts": {
     "dev": "vite",
     "build": "vite build",
+    "build:pages": "vite build --mode pages",
     "preview": "vite preview --port 4173",
     "check": "node scripts/check.mjs",
     "smoke": "node scripts/smoke.mjs",
-    "verify": "npm run check && npm run build && npm run smoke"
+    "verify": "npm run check && npm run build && npm run smoke",
+    "deploy:prepare": "npm run verify && npm run build:pages"
   },
   "dependencies": {
     "gifenc": "^1.0.3"
