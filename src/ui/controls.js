@@ -11,7 +11,7 @@ import { Player } from '../logic/player.js';
 import { getPuzzle, puzzleGroups, defaultPuzzleId, puzzleList } from '../puzzles/index.js';
 import { normalizeSeconds } from '../utils/duration.js';
 import { renderGif } from './gif.js';
-import { renderPaperRingWebgl } from '../render/webgl-paper-ring.js';
+import { renderPuzzleWebgl } from '../render/webgl.js';
 
 export function initControls() {
   const ctx = dom.canvas.getContext('2d', { alpha: false });
@@ -19,6 +19,9 @@ export function initControls() {
   const webglAvailable = !!gl && typeof gl.createShader === 'function';
   let puzzle = getPuzzle(defaultPuzzleId);
   let gifUrl = null;
+  let idleRaf = 0;
+  let idleStart = 0;
+  let idleSeconds = 0;
 
   // Отладочная калибровка: #calibrate сразу открывает задачу, которая её поддерживает.
   if (location.hash === '#calibrate') {
@@ -31,6 +34,8 @@ export function initControls() {
     onFinish: (reason) => {
       // На промежуточной остановке подсказываем, что есть продолжение.
       if (reason === 'stop' && puzzle.stopHint) dom.status.textContent = puzzle.stopHint;
+      // После конца таймлайна запускаем idle-анимацию (шар продолжает катиться).
+      if (reason === 'end') startIdle();
       render();
     },
   });
@@ -60,10 +65,10 @@ export function initControls() {
   /** Отрисовка текущего кадра и синхронизация подписей управления. */
   function render() {
     try {
-      drawScene(ctx, puzzle, player.p, dom.canvas.width, dom.canvas.height);
       const useWebgl = !!puzzle.webgl && webglAvailable;
+      drawScene(ctx, puzzle, player.p, dom.canvas.width, dom.canvas.height, { webglActive: useWebgl });
       dom.webglCanvas.classList.toggle('hidden', !useWebgl);
-      if (useWebgl) renderPaperRingWebgl(gl, player.p, dom.webglCanvas.width, dom.webglCanvas.height);
+      if (useWebgl) renderPuzzleWebgl(gl, puzzle, player.p, dom.webglCanvas.width, dom.webglCanvas.height, idleSeconds);
       dom.status.dataset.renderError = '';
     } catch (err) {
       console.error(err);
@@ -73,6 +78,26 @@ export function initControls() {
     dom.range.value = Math.round(player.p * 1000);
     dom.pct.textContent = Math.round(player.p * 100) + '%';
     dom.play.textContent = playLabel();
+  }
+
+  /** Останавливает idle-анимацию (после конца таймлайна). */
+  function stopIdle() {
+    if (idleRaf) cancelAnimationFrame(idleRaf);
+    idleRaf = 0;
+    idleSeconds = 0;
+  }
+
+  /** Запускает непрерывную idle-анимацию: шар продолжает катиться по ленте. */
+  function startIdle() {
+    if (!puzzle.idleLoop) return;
+    stopIdle();
+    idleStart = performance.now();
+    const tick = (now) => {
+      idleSeconds = (now - idleStart) / 1000;
+      render();
+      idleRaf = requestAnimationFrame(tick);
+    };
+    idleRaf = requestAnimationFrame(tick);
   }
 
   /** Надпись на главной кнопке зависит от состояния проигрывателя. */
@@ -108,6 +133,7 @@ export function initControls() {
   // --- Выбор задачи ---
   fillPuzzleSelect(dom.puzzleSelect, puzzleGroups(), puzzle.id);
   dom.puzzleSelect.onchange = () => {
+    stopIdle();
     puzzle = getPuzzle(dom.puzzleSelect.value);
     player.setPuzzle(puzzle);
     dom.status.textContent = puzzle.webgl && !webglAvailable ? 'WebGL недоступен: показана резервная 2D-схема.' : '';
@@ -121,6 +147,7 @@ export function initControls() {
 
   // --- Воспроизведение ---
   dom.play.onclick = async () => {
+    stopIdle();
     if (!player.playing) {
       applyDuration({ writeBack: true });
       dom.status.textContent = '';
@@ -130,6 +157,7 @@ export function initControls() {
     render();
   };
   dom.reset.onclick = () => {
+    stopIdle();
     player.reset();
     dom.status.textContent = '';
     applyDuration({ writeBack: true });
@@ -138,6 +166,7 @@ export function initControls() {
 
   // --- Перемотка ---
   dom.range.oninput = (e) => {
+    stopIdle();
     player.seek(+e.target.value / 1000);
     dom.status.textContent = '';
   };

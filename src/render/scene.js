@@ -17,12 +17,12 @@ import { resetOverlay, flushOverlay } from './overlay.js';
  * @param {number} w ширина целевого канваса
  * @param {number} h высота целевого канваса
  */
-export function drawScene(c, puzzle, t, w, h) {
+export function drawScene(c, puzzle, t, w, h, options = {}) {
   resetOverlay();
   c.save();
   c.scale(w / W, h / H);
   drawBackgroundGrid(c, W, H);
-  puzzle.draw(c, t);
+  puzzle.draw(c, t, options);
   // Размерные линии и плашки — строго поверх всего остального.
   flushOverlay();
   c.restore();

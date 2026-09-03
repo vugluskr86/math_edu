@@ -12,6 +12,7 @@ export default {
   endFact: 'объёмное кольцо из бумаги',
   file: 'paper-ring-webgl-3d.gif',
   webgl: true,
+  webglRenderer: 'paper-ring',
 
   // Эта отрисовка остаётся резервом для браузеров без WebGL и для GIF-экспорта.
   draw(c, t) {

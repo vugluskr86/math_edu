@@ -26,6 +26,7 @@ import paperRing from './paper-ring.js';
 import paperRingTable from './paper-ring-table.js';
 import paperRingProjection from './paper-ring-projection.js';
 import paperRingWebgl from './paper-ring-webgl.js';
+import mobiusStrip from './mobius-strip.js';
 
 /** Все задачи в порядке отображения. */
 export const puzzleList = [
@@ -49,6 +50,7 @@ export const puzzleList = [
   paperRingTable,
   paperRingProjection,
   paperRingWebgl,
+  mobiusStrip,
 ];
 
 /** Быстрый доступ по идентификатору. */
