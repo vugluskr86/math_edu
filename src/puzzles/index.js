@@ -11,6 +11,9 @@ import rug from './rug.js';
 import square from './square.js';
 import spider from './spider.js';
 import curry from './curry.js';
+import piFour from './pi-four.js';
+import goldenRatioNature from './golden-ratio-nature.js';
+import dudeney from './dudeney.js';
 import matches from './matches.js';
 import matchEquation from './match-equation.js';
 import matchEquationAlt from './match-equation-alt.js';
@@ -31,6 +34,9 @@ export const puzzleList = [
   square,
   spider,
   curry,
+  piFour,
+  goldenRatioNature,
+  dudeney,
   matches,
   matchEquation,
   matchEquationAlt,

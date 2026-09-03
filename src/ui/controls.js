@@ -8,7 +8,7 @@ import { drawScene } from '../render/scene.js';
 import { W, H } from '../render/constants.js';
 import { updateSettings } from '../state/settings.js';
 import { Player } from '../logic/player.js';
-import { getPuzzle, puzzleGroups, defaultPuzzleId } from '../puzzles/index.js';
+import { getPuzzle, puzzleGroups, defaultPuzzleId, puzzleList } from '../puzzles/index.js';
 import { normalizeSeconds } from '../utils/duration.js';
 import { renderGif } from './gif.js';
 import { renderPaperRingWebgl } from '../render/webgl-paper-ring.js';
@@ -20,6 +20,12 @@ export function initControls() {
   let puzzle = getPuzzle(defaultPuzzleId);
   let gifUrl = null;
 
+  // Отладочная калибровка: #calibrate сразу открывает задачу, которая её поддерживает.
+  if (location.hash === '#calibrate') {
+    const target = puzzleList.find((p) => typeof p.calibrate === 'function');
+    if (target) puzzle = target;
+  }
+
   const player = new Player({
     onFrame: () => render(),
     onFinish: (reason) => {
@@ -28,6 +34,28 @@ export function initControls() {
       render();
     },
   });
+
+  /** Загружает медиа задачи, если она объявила prepare(). */
+  async function preparePuzzle(target, { required = false } = {}) {
+    if (!target?.prepare) return true;
+    try {
+      dom.status.textContent = 'Загрузка материалов задачи…';
+      await target.prepare();
+      if (target === puzzle) {
+        dom.status.textContent = '';
+        render();
+      }
+      return true;
+    } catch (err) {
+      console.error(err);
+      if (target === puzzle) {
+        dom.status.textContent = 'Материалы загружены не полностью: ' + (err?.message || err);
+        render();
+      }
+      if (required) throw err;
+      return false;
+    }
+  }
 
   /** Отрисовка текущего кадра и синхронизация подписей управления. */
   function render() {
@@ -87,13 +115,16 @@ export function initControls() {
     applyDuration();
     updateMeta();
     render();
+    void preparePuzzle(puzzle);
+    puzzle.calibrate?.({ render, getT: () => player.p });
   };
 
   // --- Воспроизведение ---
-  dom.play.onclick = () => {
+  dom.play.onclick = async () => {
     if (!player.playing) {
       applyDuration({ writeBack: true });
       dom.status.textContent = '';
+      await preparePuzzle(puzzle);
     }
     player.toggle();
     render();
@@ -146,6 +177,7 @@ export function initControls() {
     }
     try {
       const seconds = applyDuration({ writeBack: true });
+      await preparePuzzle(puzzle, { required: true });
       const blob = await renderGif({
         puzzle,
         durationMs: seconds * 1000,
@@ -176,4 +208,6 @@ export function initControls() {
   applyDuration({ writeBack: true });
   updateMeta();
   render();
+  void preparePuzzle(puzzle);
+  puzzle.calibrate?.({ render, getT: () => player.p });
 }
